@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { defaultPortfolio } from '../data/defaultPortfolio';
 import { PortfolioContext } from './usePortfolio';
 
@@ -7,6 +7,16 @@ export function PortfolioProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isLiveData, setIsLiveData] = useState(false);
   const [error, setError] = useState(null);
+
+  const setPortfolioData = useCallback((data, live = true) => {
+    if (!data || !data.profile) return;
+    setPortfolio((prev) => ({ ...prev, ...data }));
+    setIsLiveData(live);
+    setError(null);
+    if (typeof document !== 'undefined' && data.profile.fullName) {
+      document.title = `Portfolio | ${data.profile.fullName}`;
+    }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -21,12 +31,7 @@ export function PortfolioProvider({ children }) {
       })
       .then((data) => {
         if (data && data.profile) {
-          setPortfolio((prev) => ({ ...prev, ...data }));
-          setIsLiveData(true);
-          setError(null);
-          if (data.profile.fullName) {
-            document.title = `Portfolio | ${data.profile.fullName}`;
-          }
+          setPortfolioData(data, true);
         }
       })
       .catch((err) => {
@@ -40,10 +45,12 @@ export function PortfolioProvider({ children }) {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [setPortfolioData]);
 
   return (
-    <PortfolioContext.Provider value={{ portfolio, isLoading, isLiveData, error }}>
+    <PortfolioContext.Provider
+      value={{ portfolio, isLoading, isLiveData, error, setPortfolioData }}
+    >
       {children}
     </PortfolioContext.Provider>
   );

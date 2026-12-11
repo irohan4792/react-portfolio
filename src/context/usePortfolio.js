@@ -6,6 +6,7 @@ export const PortfolioContext = createContext({
   isLoading: false,
   isLiveData: false,
   error: null,
+  setPortfolioData: () => {},
 });
 
 export function usePortfolio() {
