@@ -1,7 +1,11 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { usePortfolio } from '../../context/usePortfolio';
 
 const Header = () => {
+    const { portfolio } = usePortfolio();
+    const { profile, socialLinks } = portfolio;
+
     // Generate random dots only once
     const dots = useMemo(() => {
         return Array.from({ length: 40 }).map(() => ({
@@ -16,7 +20,7 @@ const Header = () => {
     }, []);
 
     return (
-        <header id="fh5co-header" className="fh5co-cover js-fullheight" role="banner" style={{ backgroundImage: 'url(/images/cover_bg_4.jpg)', backgroundPosition: 'center', height: '100vh', position: 'relative', overflow: 'hidden' }} data-stellar-background-ratio="0.5">
+        <header id="fh5co-header" className="fh5co-cover js-fullheight" role="banner" style={{ backgroundImage: `url(${profile.heroImage})`, backgroundPosition: 'center', height: '100vh', position: 'relative', overflow: 'hidden' }} data-stellar-background-ratio="0.5">
             {/* Floating Dots Background */}
             <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 1, pointerEvents: 'none' }}>
                 {dots.map((dot, i) => (
@@ -59,14 +63,17 @@ const Header = () => {
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: 1, ease: "easeOut" }}
                             >
-                                <h1><span>Rohan Sharma</span></h1>
-                                <h3><span>Engineer / Pianist and Performer / Learner</span></h3>
+                                <h1><span>{profile.fullName}</span></h1>
+                                <h3><span>{profile.headline}</span></h3>
                                 <div>
                                     <ul className="fh5co-social-icons" style={{ marginTop: '20px' }}>
-                                        <li><a href="https://www.youtube.com/channel/UCX9AADu-XurIZVW1btPm7Ew" target="_blank"><i className="icon-youtube2"></i></a></li>
-                                        <li><a href="https://www.facebook.com/profile.php?id=100004461168709" target="_blank"><i className="icon-facebook2"></i></a></li>
-                                        <li><a href="https://www.linkedin.com/in/rohan-sharma-1749ba21a/" target="_blank"><i className="icon-linkedin2"></i></a></li>
-                                        <li><a href="https://www.instagram.com/mai_rohann/" target="_blank"><i className="icon-instagram2"></i></a></li>
+                                        {socialLinks.map((link) => (
+                                            <li key={link.id || link.platform}>
+                                                <a href={link.url} target="_blank" rel="noreferrer" aria-label={link.platform}>
+                                                    <i className={link.iconClass}></i>
+                                                </a>
+                                            </li>
+                                        ))}
                                     </ul>
                                 </div>
                             </motion.div>

@@ -14,6 +14,7 @@ import SpotifyPlayer from './components/Features/SpotifyPlayer'
 import NotFound from './components/Sections/NotFound'
 
 import GoToTop from './components/Features/GoToTop'
+import { PortfolioProvider } from './context/PortfolioContext'
 
 function App() {
   const isBrowser = typeof window !== 'undefined';
@@ -24,7 +25,7 @@ function App() {
   }
 
   return (
-    <>
+    <PortfolioProvider>
       <Toaster position="bottom-center" toastOptions={{ style: { background: '#333', color: '#fff' } }} />
       <Loader />
       <MusicPlayer />
@@ -40,7 +41,7 @@ function App() {
         <Contact />
         <Footer />
       </div>
-    </>
+    </PortfolioProvider>
   )
 }
 

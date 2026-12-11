@@ -1,7 +1,11 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { usePortfolio } from '../../context/usePortfolio';
 
 const SpotifyPlayer = () => {
+    const { portfolio } = usePortfolio();
+    const { profile } = portfolio;
+
     return (
         <div id="fh5co-spotify" style={{ 
             padding: '8em 0', 
@@ -33,7 +37,7 @@ const SpotifyPlayer = () => {
                                 color: '#fff', 
                                 marginBottom: '15px' 
                             }}>
-                            Vibing To 🎧
+                            {profile.spotifyHeading}
                         </motion.h2>
                         <motion.p 
                             initial={{ opacity: 0 }}
@@ -41,7 +45,7 @@ const SpotifyPlayer = () => {
                             viewport={{ once: true }}
                             transition={{ delay: 0.2 }}
                             style={{ color: '#aaa', fontSize: '1.2rem' }}>
-                            My current favorite tracks powering my life.
+                            {profile.spotifySubtitle}
                         </motion.p>
                     </div>
                 </div>
@@ -66,7 +70,7 @@ const SpotifyPlayer = () => {
                         >
                             <iframe 
                                 style={{ borderRadius: '16px' }} 
-                                src="https://open.spotify.com/embed/playlist/7vbIarvfpXiVS4Pax4csHd?utm_source=oembed&theme=0" 
+                                src={profile.spotifyEmbedUrl}
                                 width="100%" 
                                 height="380" 
                                 frameBorder="0" 

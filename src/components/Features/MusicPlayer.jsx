@@ -1,52 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-
-const playlist = [
-    {
-        id: 1,
-        title: "Closer",
-        artist: "Rohan Sharma",
-        src: "https://github.com/irohan4792/portfolio-website/releases/download/audio-files/closer.wav"
-    },
-    {
-        id: 2,
-        title: "Golden Hour",
-        artist: "Rohan Sharma",
-        src: "https://github.com/irohan4792/portfolio-website/releases/download/audio-files/golden_hour.wav"
-    },
-    {
-        id: 3,
-        title: "Kaise hua",
-        artist: "Rohan Sharma",
-        src: "https://github.com/irohan4792/portfolio-website/releases/download/audio-files/kaise_hua.wav"
-    },
-    {
-        id: 4,
-        title: "Kho Gaye",
-        artist: "Rohan Sharma",
-        src: "https://github.com/irohan4792/portfolio-website/releases/download/audio-files/kho_gaye.wav"
-    },
-    {
-        id: 5,
-        title: "Ranjha",
-        artist: "Rohan Sharma",
-        src: "https://github.com/irohan4792/portfolio-website/releases/download/audio-files/ranjha.wav"
-    },
-    {
-        id: 6,
-        title: "Saiyaara",
-        artist: "Rohan Sharma",
-        src: "https://github.com/irohan4792/portfolio-website/releases/download/audio-files/saiyara.wav"
-    },
-    {
-        id: 7,
-        title: "Wildest Dreams",
-        artist: "Rohan Sharma",
-        src: "https://github.com/irohan4792/portfolio-website/releases/download/audio-files/wildest_dreams.wav"
-    }
-];
+import { usePortfolio } from '../../context/usePortfolio';
 
 const MusicPlayer = () => {
+    const { portfolio } = usePortfolio();
+    const playlist = portfolio.playlistTracks;
+
     const [currentSongIndex, setCurrentSongIndex] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isCollapsed, setIsCollapsed] = useState(true); // Default collapsed
@@ -58,7 +17,8 @@ const MusicPlayer = () => {
 
     const audioRef = useRef(null);
 
-    const currentSong = playlist[currentSongIndex];
+    const safeIndex = playlist.length > 0 ? currentSongIndex % playlist.length : 0;
+    const currentSong = playlist[safeIndex];
 
     useEffect(() => {
         if (audioRef.current) {
@@ -67,12 +27,13 @@ const MusicPlayer = () => {
     }, [volume]);
 
     useEffect(() => {
+        if (!audioRef.current) return;
         if (isPlaying) {
             audioRef.current.play().catch(e => console.log("Play failed", e));
         } else {
             audioRef.current.pause();
         }
-    }, [isPlaying, currentSongIndex]);
+    }, [isPlaying, safeIndex]);
 
     const handleTimeUpdate = () => {
         if (audioRef.current) {
@@ -89,11 +50,13 @@ const MusicPlayer = () => {
     };
 
     const handleNext = () => {
+        if (playlist.length === 0) return;
         setCurrentSongIndex((prev) => (prev + 1) % playlist.length);
         setIsPlaying(true);
     };
 
     const handlePrev = () => {
+        if (playlist.length === 0) return;
         setCurrentSongIndex((prev) => (prev - 1 + playlist.length) % playlist.length);
         setIsPlaying(true);
     };
@@ -175,6 +138,8 @@ const MusicPlayer = () => {
         return `${m}:${s < 10 ? '0' : ''}${s}`;
     };
 
+
+    if (!currentSong) return null;
 
     return (
         <motion.div
@@ -286,8 +251,8 @@ const MusicPlayer = () => {
                         <ul id="playlist" style={{ marginLeft: '-35px' }}>
                             {playlist.map((song, index) => (
                                 <li
-                                    key={song.id}
-                                    className={`playlist-item ${index === currentSongIndex ? 'active' : ''}`}
+                                    key={song.id || song.title}
+                                    className={`playlist-item ${index === safeIndex ? 'active' : ''}`}
                                     onClick={() => { setCurrentSongIndex(index); setIsPlaying(true); }}
                                 >
                                     <i className="icon-music" style={{ marginRight: '10px', fontSize: '12px', opacity: 0.7 }}></i>
