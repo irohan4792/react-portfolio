@@ -73,8 +73,19 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS media_assets (
+  id SERIAL PRIMARY KEY,
+  asset_key TEXT NOT NULL UNIQUE,
+  filename TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_social_links_sort ON social_links (sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_resume_items_cat_sort ON resume_items (category, sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_skills_type_sort ON skills (display_type, sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_projects_cat_sort ON projects (category, sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_sort ON playlist_tracks (sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets (created_at DESC, id DESC);

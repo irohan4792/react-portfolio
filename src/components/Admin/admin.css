@@ -388,6 +388,133 @@
   background: #0b0e14;
 }
 
+.admin-dropzone {
+  border: 1.5px dashed #333c52;
+  border-radius: 10px;
+  background: #0d1017;
+  padding: 14px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.admin-dropzone.dragging {
+  border-color: #ff9000;
+  background: rgba(255, 144, 0, 0.08);
+}
+
+.admin-dropzone-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.admin-dropzone-preview {
+  width: 72px;
+  height: 52px;
+  border-radius: 8px;
+  border: 1px solid #2a3142;
+  background: #141821;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ff9000;
+}
+
+.admin-dropzone-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.admin-dropzone-body {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-dropzone-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #b7c0d1;
+}
+
+.admin-dropzone-urlrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.admin-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.admin-media-card {
+  background: #0f131b;
+  border: 1px solid #232a3a;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-media-visual {
+  height: 130px;
+  background: #090c11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid #232a3a;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.admin-media-visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.admin-media-meta {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-media-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-media-sub {
+  font-size: 12px;
+  color: #8f9bb3;
+}
+
+.admin-media-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
 @media (max-width: 860px) {
   .admin-layout {
     grid-template-columns: 1fr;

@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { usePortfolio } from '../../context/usePortfolio';
+import MediaDropzone from './MediaDropzone';
+import { uploadMediaFileToDb } from './mediaUpload';
 import './admin.css';
 
 const SESSION_KEY = 'portfolio_admin_token';
@@ -13,6 +15,7 @@ const SECTIONS = [
   { id: 'skills', label: 'Skills' },
   { id: 'projects', label: 'Projects & YouTube' },
   { id: 'music', label: 'Piano Playlist' },
+  { id: 'media', label: 'Media Storage' },
 ];
 
 const SOCIAL_ICON_OPTIONS = [
@@ -62,6 +65,22 @@ const AdminDashboard = () => {
   const [draft, setDraft] = useState(() => cloneData(portfolio));
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [mediaAssets, setMediaAssets] = useState([]);
+
+  const loadMediaAssets = useCallback(async (authToken) => {
+    if (!authToken) return;
+    try {
+      const res = await fetch('/api/media', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMediaAssets(Array.isArray(data.assets) ? data.assets : []);
+      }
+    } catch {
+      // Ignore transient media list fetch failures
+    }
+  }, []);
 
   // If a session token exists on load, verify it and pull latest DB state
   useEffect(() => {
@@ -84,6 +103,7 @@ const AdminDashboard = () => {
             setDraft(cloneData(fresh));
             setPortfolioData(fresh, true);
           }
+          loadMediaAssets(token);
         }
       })
       .catch(() => {
@@ -97,7 +117,7 @@ const AdminDashboard = () => {
     return () => {
       cancelled = true;
     };
-  }, [token, setPortfolioData]);
+  }, [token, setPortfolioData, loadMediaAssets]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -117,8 +137,9 @@ const AdminDashboard = () => {
         return;
       }
 
-      window.sessionStorage.setItem(SESSION_KEY, passwordInput);
-      setToken(passwordInput);
+      const verifiedToken = passwordInput;
+      window.sessionStorage.setItem(SESSION_KEY, verifiedToken);
+      setToken(verifiedToken);
       setPasswordInput('');
       setIsAuthenticated(true);
 
@@ -129,6 +150,7 @@ const AdminDashboard = () => {
         setPortfolioData(fresh, true);
         setIsDirty(false);
       }
+      loadMediaAssets(verifiedToken);
       toast.success('Unlocked Portfolio Studio');
     } catch {
       setAuthError('Network error while connecting to backend API.');
@@ -136,6 +158,13 @@ const AdminDashboard = () => {
       setIsVerifying(false);
     }
   };
+
+  const handleMediaUploaded = useCallback((asset) => {
+    setMediaAssets((prev) => [
+      asset,
+      ...prev.filter((item) => item.assetKey !== asset.assetKey),
+    ]);
+  }, []);
 
   const handleLogout = () => {
     window.sessionStorage.removeItem(SESSION_KEY);
@@ -331,14 +360,6 @@ const AdminDashboard = () => {
                     />
                   </div>
                   <div className="admin-field">
-                    <label>Hero Background Image URL</label>
-                    <input
-                      className="admin-input"
-                      value={draft.profile.heroImage}
-                      onChange={(e) => updateProfileField('heroImage', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-field">
                     <label>Footer Text</label>
                     <input
                       className="admin-input"
@@ -347,6 +368,16 @@ const AdminDashboard = () => {
                     />
                   </div>
                 </div>
+                <MediaDropzone
+                  label="Hero Background Image"
+                  value={draft.profile.heroImage}
+                  onChange={(url) => updateProfileField('heroImage', url)}
+                  token={token}
+                  kind="image"
+                  accept="image/*"
+                  assets={mediaAssets}
+                  onUploaded={handleMediaUploaded}
+                />
               </div>
 
               <div className="admin-card">
@@ -392,39 +423,45 @@ const AdminDashboard = () => {
                     />
                   </div>
                   <div className="admin-field">
-                    <label>Contact Side Image URL</label>
+                    <label>Contact CTA Subtitle</label>
                     <input
                       className="admin-input"
-                      value={draft.profile.contactImage}
-                      onChange={(e) => updateProfileField('contactImage', e.target.value)}
+                      value={draft.profile.contactCtaSubtitle}
+                      onChange={(e) => updateProfileField('contactCtaSubtitle', e.target.value)}
                     />
                   </div>
                 </div>
-                <div className="admin-field">
-                  <label>Contact CTA Subtitle</label>
-                  <input
-                    className="admin-input"
-                    value={draft.profile.contactCtaSubtitle}
-                    onChange={(e) => updateProfileField('contactCtaSubtitle', e.target.value)}
-                  />
-                </div>
+                <MediaDropzone
+                  label="Contact Side Image"
+                  value={draft.profile.contactImage}
+                  onChange={(url) => updateProfileField('contactImage', url)}
+                  token={token}
+                  kind="image"
+                  accept="image/*"
+                  assets={mediaAssets}
+                  onUploaded={handleMediaUploaded}
+                />
                 <div className="admin-grid-2">
-                  <div className="admin-field">
-                    <label>Technical Resume URL / Path</label>
-                    <input
-                      className="admin-input"
-                      value={draft.profile.techResumeUrl}
-                      onChange={(e) => updateProfileField('techResumeUrl', e.target.value)}
-                    />
-                  </div>
-                  <div className="admin-field">
-                    <label>Non-Technical Resume URL / Path</label>
-                    <input
-                      className="admin-input"
-                      value={draft.profile.uxResumeUrl}
-                      onChange={(e) => updateProfileField('uxResumeUrl', e.target.value)}
-                    />
-                  </div>
+                  <MediaDropzone
+                    label="Technical Resume (PDF)"
+                    value={draft.profile.techResumeUrl}
+                    onChange={(url) => updateProfileField('techResumeUrl', url)}
+                    token={token}
+                    kind="pdf"
+                    accept=".pdf,application/pdf"
+                    assets={mediaAssets}
+                    onUploaded={handleMediaUploaded}
+                  />
+                  <MediaDropzone
+                    label="Non-Technical Resume (PDF)"
+                    value={draft.profile.uxResumeUrl}
+                    onChange={(url) => updateProfileField('uxResumeUrl', url)}
+                    token={token}
+                    kind="pdf"
+                    accept=".pdf,application/pdf"
+                    assets={mediaAssets}
+                    onUploaded={handleMediaUploaded}
+                  />
                 </div>
               </div>
             </>
@@ -467,12 +504,16 @@ const AdminDashboard = () => {
                 </div>
               </div>
 
-              <div className="admin-field" style={{ marginBottom: '18px' }}>
-                <label>Profile Photo URL</label>
-                <input
-                  className="admin-input"
+              <div style={{ marginBottom: '18px' }}>
+                <MediaDropzone
+                  label="About Profile Photo"
                   value={draft.profile.aboutImage}
-                  onChange={(e) => updateProfileField('aboutImage', e.target.value)}
+                  onChange={(url) => updateProfileField('aboutImage', url)}
+                  token={token}
+                  kind="image"
+                  accept="image/*"
+                  assets={mediaAssets}
+                  onUploaded={handleMediaUploaded}
                 />
               </div>
 
@@ -1051,6 +1092,9 @@ const AdminDashboard = () => {
                 subtitle="Deployed web apps and engineering projects."
                 items={draft.projects.featured}
                 category="project"
+                token={token}
+                assets={mediaAssets}
+                onUploaded={handleMediaUploaded}
                 onChange={(nextItems) =>
                   updateDraft((prev) => ({
                     ...prev,
@@ -1064,6 +1108,9 @@ const AdminDashboard = () => {
                 subtitle="Piano covers and tutorials."
                 items={draft.projects.youtube}
                 category="youtube"
+                token={token}
+                assets={mediaAssets}
+                onUploaded={handleMediaUploaded}
                 onChange={(nextItems) =>
                   updateDraft((prev) => ({
                     ...prev,
@@ -1181,25 +1228,37 @@ const AdminDashboard = () => {
                       />
                     </div>
                   </div>
-                  <div className="admin-field">
-                    <label>Audio File URL (.wav / .mp3)</label>
-                    <input
-                      className="admin-input"
-                      value={track.src}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        updateDraft((prev) => ({
-                          ...prev,
-                          playlistTracks: prev.playlistTracks.map((item, i) =>
-                            i === idx ? { ...item, src: val } : item
-                          ),
-                        }));
-                      }}
-                    />
-                  </div>
+                  <MediaDropzone
+                    label="Audio File (.wav / .mp3)"
+                    value={track.src}
+                    onChange={(url) => {
+                      updateDraft((prev) => ({
+                        ...prev,
+                        playlistTracks: prev.playlistTracks.map((item, i) =>
+                          i === idx ? { ...item, src: url } : item
+                        ),
+                      }));
+                    }}
+                    token={token}
+                    kind="audio"
+                    accept="audio/*"
+                    assets={mediaAssets}
+                    onUploaded={handleMediaUploaded}
+                  />
                 </div>
               ))}
             </div>
+          )}
+
+          {activeSection === 'media' && (
+            <MediaLibraryCard
+              assets={mediaAssets}
+              token={token}
+              onUploaded={handleMediaUploaded}
+              onDeleted={(assetKey) =>
+                setMediaAssets((prev) => prev.filter((item) => item.assetKey !== assetKey))
+              }
+            />
           )}
         </main>
       </div>
@@ -1309,7 +1368,16 @@ function ResumeEditorCard({ title, subtitle, items, defaultIcon, onChange }) {
   );
 }
 
-function ProjectsEditorCard({ title, subtitle, items, category, onChange }) {
+function ProjectsEditorCard({
+  title,
+  subtitle,
+  items,
+  category,
+  token,
+  assets,
+  onUploaded,
+  onChange,
+}) {
   return (
     <div className="admin-card">
       <div className="admin-card-header">
@@ -1328,7 +1396,7 @@ function ProjectsEditorCard({ title, subtitle, items, category, onChange }) {
                 title: 'New Item',
                 dateLabel: 'December, 2026',
                 description: '',
-                imageUrl: '/images/portfolio-1.png',
+                imageUrl: '',
                 linkUrl: 'https://',
                 ctaLabel: 'Visit',
               },
@@ -1399,17 +1467,6 @@ function ProjectsEditorCard({ title, subtitle, items, category, onChange }) {
               />
             </div>
             <div className="admin-field">
-              <label>Image URL / Path</label>
-              <input
-                className="admin-input"
-                value={item.imageUrl}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  onChange(items.map((el, i) => (i === idx ? { ...el, imageUrl: val } : el)));
-                }}
-              />
-            </div>
-            <div className="admin-field">
               <label>Destination Link URL</label>
               <input
                 className="admin-input"
@@ -1417,20 +1474,6 @@ function ProjectsEditorCard({ title, subtitle, items, category, onChange }) {
                 onChange={(e) => {
                   const val = e.target.value;
                   onChange(items.map((el, i) => (i === idx ? { ...el, linkUrl: val } : el)));
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="admin-grid-2">
-            <div className="admin-field">
-              <label>Description</label>
-              <textarea
-                className="admin-textarea"
-                value={item.description}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  onChange(items.map((el, i) => (i === idx ? { ...el, description: val } : el)));
                 }}
               />
             </div>
@@ -1444,11 +1487,189 @@ function ProjectsEditorCard({ title, subtitle, items, category, onChange }) {
                   onChange(items.map((el, i) => (i === idx ? { ...el, ctaLabel: val } : el)));
                 }}
               />
-              <span className="admin-hint">Shown on the bottom-left link of the card.</span>
             </div>
+          </div>
+
+          <MediaDropzone
+            label="Card Thumbnail Image"
+            value={item.imageUrl}
+            onChange={(url) =>
+              onChange(items.map((el, i) => (i === idx ? { ...el, imageUrl: url } : el)))
+            }
+            token={token}
+            kind="image"
+            accept="image/*"
+            assets={assets}
+            onUploaded={onUploaded}
+          />
+
+          <div className="admin-field">
+            <label>Description</label>
+            <textarea
+              className="admin-textarea"
+              value={item.description}
+              onChange={(e) => {
+                const val = e.target.value;
+                onChange(items.map((el, i) => (i === idx ? { ...el, description: val } : el)));
+              }}
+            />
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function MediaLibraryCard({ assets, token, onUploaded, onDeleted }) {
+  const fileInputRef = useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const totalBytes = assets.reduce((sum, item) => sum + (item.sizeBytes || 0), 0);
+
+  const formatBytes = (bytes) => {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  const handleBulkFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    setIsUploading(true);
+    for (const file of files) {
+      const toastId = toast.loading(`Uploading ${file.name}...`);
+      try {
+        const asset = await uploadMediaFileToDb(file, token);
+        onUploaded(asset);
+        toast.success(`Stored "${asset.filename}"`, { id: toastId });
+      } catch (err) {
+        toast.error(err.message || `Failed to upload ${file.name}`, { id: toastId });
+      }
+    }
+    setIsUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleDelete = async (asset) => {
+    const toastId = toast.loading(`Deleting ${asset.filename}...`);
+    try {
+      const res = await fetch(`/api/media/${encodeURIComponent(asset.assetKey)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to delete asset.');
+      }
+      onDeleted(asset.assetKey);
+      toast.success(`Deleted "${asset.filename}"`, { id: toastId });
+    } catch (err) {
+      toast.error(err.message || 'Delete failed', { id: toastId });
+    }
+  };
+
+  return (
+    <div className="admin-card">
+      <div className="admin-card-header">
+        <div>
+          <h2>Neon Media Storage</h2>
+          <p>
+            {assets.length} file{assets.length === 1 ? '' : 's'} stored in Neon DB ({formatBytes(totalBytes)} total)
+          </p>
+        </div>
+        <button
+          type="button"
+          className="admin-btn admin-btn-primary admin-btn-sm"
+          disabled={isUploading}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          {isUploading ? 'Uploading...' : '+ Upload Files'}
+        </button>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="image/*,.pdf,application/pdf,audio/*"
+        style={{ display: 'none' }}
+        onChange={(e) => handleBulkFiles(e.target.files)}
+      />
+
+      <div
+        className={`admin-dropzone ${isDragging ? 'dragging' : ''}`}
+        style={{ marginBottom: '18px', textAlign: 'center', padding: '24px' }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          handleBulkFiles(e.dataTransfer.files);
+        }}
+      >
+        <p style={{ color: '#e6e9ef', fontWeight: 600, marginBottom: '4px' }}>
+          Drag and drop images, PDF resumes, or audio files here
+        </p>
+        <p className="admin-hint">
+          Files are stored directly inside Neon PostgreSQL (max 4.5 MB per file; large photos are auto-resized).
+        </p>
+      </div>
+
+      {assets.length === 0 ? (
+        <p className="admin-hint">No media files stored in Neon DB yet. Upload one above or run npm run db:seed.</p>
+      ) : (
+        <div className="admin-media-grid">
+          {assets.map((asset) => (
+            <div className="admin-media-card" key={asset.assetKey}>
+              <div className="admin-media-visual">
+                {asset.mimeType.startsWith('image/') ? (
+                  <img src={asset.url} alt={asset.filename} loading="lazy" />
+                ) : asset.mimeType.startsWith('audio/') ? (
+                  <audio controls src={asset.url} style={{ width: '100%' }} />
+                ) : (
+                  <span className="admin-pill admin-pill-warn">
+                    {asset.mimeType === 'application/pdf' ? 'PDF Document' : asset.mimeType}
+                  </span>
+                )}
+              </div>
+              <div className="admin-media-meta">
+                <div className="admin-media-name" title={asset.filename}>
+                  {asset.filename}
+                </div>
+                <div className="admin-media-sub">
+                  {formatBytes(asset.sizeBytes)} · {asset.url}
+                </div>
+                <div className="admin-media-actions">
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-sm"
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(asset.url);
+                      toast.success('Copied DB URL');
+                    }}
+                  >
+                    Copy URL
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-danger admin-btn-sm"
+                    onClick={() => handleDelete(asset)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
