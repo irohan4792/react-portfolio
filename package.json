@@ -10,9 +10,11 @@
     "build:server": "vite build --ssr src/entry-server.jsx --outDir dist/server",
     "prerender": "node prerender.js",
     "lint": "eslint .",
-    "preview": "vite preview --outDir dist/static"
+    "preview": "vite preview --outDir dist/static",
+    "db:seed": "node db/seed.mjs"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "framer-motion": "^12.29.2",
     "gsap": "^3.14.2",
     "react": "^19.2.0",

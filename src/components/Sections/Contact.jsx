@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
+import { usePortfolio } from '../../context/usePortfolio';
 
 const Contact = () => {
+    const { portfolio } = usePortfolio();
+    const { profile } = portfolio;
+
     const [formData, setFormData] = useState({
         firstname: '',
         lastname: '',
@@ -103,11 +107,11 @@ const Contact = () => {
                                 whileInView={{ opacity: 1, y: 0 }}
                                 viewport={{ once: true }}
                             >
-                                <h2> Get in touch!!</h2>
-                                <p>Want to know about any of my skillset? Let's have a quick conversation then!!.</p>
+                                <h2>{profile.contactCtaHeading}</h2>
+                                <p>{profile.contactCtaSubtitle}</p>
                                 <p><a href="#fh5co-consult" className="btn btn-default btn-lg">Contact me</a></p>
-                                <p><a href="resume.pdf" className="btn btn-default btn-lg" target="_blank">Technical Resume</a></p>
-                                <p><a href="resume ux.pdf" target="_blank" className="btn btn-default btn-lg">Non-Technical Resume</a></p>
+                                <p><a href={profile.techResumeUrl} className="btn btn-default btn-lg" target="_blank" rel="noreferrer">Technical Resume</a></p>
+                                <p><a href={profile.uxResumeUrl} target="_blank" rel="noreferrer" className="btn btn-default btn-lg">Non-Technical Resume</a></p>
                             </motion.div>
                         </div>
                     </div>
@@ -115,7 +119,7 @@ const Contact = () => {
             </div>
 
             <div id="fh5co-consult">
-                <div className="video fh5co-video" style={{ backgroundImage: 'url(/images/cover_bg_6.jpeg)' }}>
+                <div className="video fh5co-video" style={{ backgroundImage: `url(${profile.contactImage})` }}>
                     <div className="overlay"></div>
                 </div>
                 <div className="choose animate-box">
