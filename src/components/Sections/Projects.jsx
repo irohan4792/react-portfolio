@@ -3,26 +3,30 @@ import { motion } from 'framer-motion';
 import { usePortfolio } from '../../context/usePortfolio';
 
 const ProjectCard = ({ title, date, desc, image, link, label = "Visit" }) => (
-    <div className="col-md-4 col-sm-6">
-        <motion.div
-            className="fh5co-blog"
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.5 }}
-        >
-            <a href={link} target="_blank" rel="noreferrer" className="blog-bg"
-                style={{ backgroundImage: `url(${image})`, backgroundSize: '100%' }}></a>
-            <div className="blog-text">
-                <span className="posted_on">{date}</span>
-                <h3><a href={link} target="_blank" rel="noreferrer">{title}</a></h3>
-                <p>{desc}</p>
-                <ul className="stuff">
-                    <li><a href={link} target="_blank" rel="noreferrer">{label}<i className="icon-arrow-right22"></i></a></li>
-                </ul>
-            </div>
-        </motion.div>
-    </div>
+    <motion.div
+        className="fh5co-blog"
+        initial={{ opacity: 0, y: 30 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.5 }}
+    >
+        <a
+            href={link}
+            target="_blank"
+            rel="noreferrer"
+            className="blog-bg"
+            style={{ backgroundImage: `url(${image})` }}
+            aria-label={title}
+        ></a>
+        <div className="blog-text">
+            <span className="posted_on">{date}</span>
+            <h3><a href={link} target="_blank" rel="noreferrer">{title}</a></h3>
+            <p>{desc}</p>
+            <ul className="stuff">
+                <li><a href={link} target="_blank" rel="noreferrer">{label}<i className="icon-arrow-right22"></i></a></li>
+            </ul>
+        </div>
+    </motion.div>
 );
 
 const Projects = () => {
@@ -45,7 +49,7 @@ const Projects = () => {
                             </motion.div>
                         </div>
                     </div>
-                    <div className="row">
+                    <div className="projects-grid">
                         {projects.featured.map((project) => (
                             <ProjectCard
                                 key={project.id || project.title}
@@ -75,7 +79,7 @@ const Projects = () => {
                             </motion.div>
                         </div>
                     </div>
-                    <div className="row">
+                    <div className="projects-grid">
                         {projects.youtube.map((video) => (
                             <ProjectCard
                                 key={video.id || video.title}

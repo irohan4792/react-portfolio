@@ -3,32 +3,14 @@ import { motion } from 'framer-motion';
 import { usePortfolio } from '../../context/usePortfolio';
 
 const PieChart = ({ percent, label }) => (
-    <div className="col-md-3 col-sm-6 col-xs-12 text-center">
-        <div style={{ marginBottom: '20px' }}>
-            <div style={{
-                position: 'relative',
-                display: 'inline-flex',
-                width: '160px',
-                height: '160px',
-                borderRadius: '50%',
-                background: `conic-gradient(#FF9000 ${percent}%, #f5f5f5 0)`
-            }}>
-                <div style={{
-                    position: 'absolute',
-                    top: '4px',
-                    left: '4px',
-                    right: '4px',
-                    bottom: '4px',
-                    background: '#fff',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexDirection: 'column'
-                }}>
-                    <strong style={{ display: 'block', color: '#000', marginBottom: '5px' }}>{label}</strong>
-                    <span style={{ color: '#888' }}>{percent}%</span>
-                </div>
+    <div className="skill-pie-item">
+        <div
+            className="skill-pie-ring"
+            style={{ background: `conic-gradient(#FF9000 ${percent}%, #f5f5f5 0)` }}
+        >
+            <div className="skill-pie-inner">
+                <strong className="skill-pie-label">{label}</strong>
+                <span className="skill-pie-percent">{percent}%</span>
             </div>
         </div>
     </div>
@@ -65,7 +47,7 @@ const Skills = () => {
                         </motion.h2>
                     </div>
                 </div>
-                <div className="row row-pb-md">
+                <div className="skills-pie-grid">
                     {pie.map((skill) => (
                         <PieChart
                             key={skill.id || skill.name}
@@ -74,8 +56,8 @@ const Skills = () => {
                         />
                     ))}
                 </div>
-                <div className="row">
-                    <div className="col-md-6">
+                <div className="skills-bars-grid">
+                    <div className="skills-bars-col">
                         {leftBars.map((skill) => (
                             <ProgressBar
                                 key={skill.id || skill.name}
@@ -85,7 +67,7 @@ const Skills = () => {
                             />
                         ))}
                     </div>
-                    <div className="col-md-6">
+                    <div className="skills-bars-col">
                         {rightBars.map((skill) => (
                             <ProgressBar
                                 key={skill.id || skill.name}

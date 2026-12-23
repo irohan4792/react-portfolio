@@ -31,13 +31,17 @@ const About = () => {
                         </motion.h2>
                     </div>
                 </div>
-                <div className="row">
-                    <div className="col-md-4">
-                        <div className="top-photo" style={{ backgroundImage: `url(${profile.aboutImage})` }}>
-                            <div className="overlay"></div>
+                <div className="about-layout">
+                    <div className="about-photo-col">
+                        <div className="about-photo-frame">
+                            <img
+                                src={profile.aboutImage}
+                                alt={profile.fullName}
+                                className="about-photo-img"
+                            />
                         </div>
                     </div>
-                    <div className="col-md-8">
+                    <div className="about-text-col">
                         <motion.div
                             initial={{ opacity: 0, y: 20 }}
                             whileInView={{ opacity: 1, y: 0 }}

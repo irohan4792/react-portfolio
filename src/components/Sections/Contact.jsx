@@ -109,9 +109,11 @@ const Contact = () => {
                             >
                                 <h2>{profile.contactCtaHeading}</h2>
                                 <p>{profile.contactCtaSubtitle}</p>
-                                <p><a href="#fh5co-consult" className="btn btn-default btn-lg">Contact me</a></p>
-                                <p><a href={profile.techResumeUrl} className="btn btn-default btn-lg" target="_blank" rel="noreferrer">Open Resume</a></p>
-                                {/* <p><a href={profile.uxResumeUrl} target="_blank" rel="noreferrer" className="btn btn-default btn-lg">Non-Technical Resume</a></p> */}
+                                <div className="cta-buttons">
+                                    <a href="#fh5co-consult" className="btn btn-default btn-lg">Contact me</a>
+                                    <a href={profile.techResumeUrl} className="btn btn-default btn-lg" target="_blank" rel="noreferrer">Open Resume</a>
+                                    {/* <a href={profile.uxResumeUrl} target="_blank" rel="noreferrer" className="btn btn-default btn-lg">Non-Technical Resume</a> */}
+                                </div>
                             </motion.div>
                         </div>
                     </div>
