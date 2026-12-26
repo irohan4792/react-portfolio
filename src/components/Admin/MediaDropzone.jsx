@@ -14,7 +14,6 @@ const MediaDropzone = ({
   label,
   value,
   onChange,
-  token,
   kind = 'image',
   accept = 'image/*',
   assets = [],
@@ -35,7 +34,7 @@ const MediaDropzone = ({
     setIsUploading(true);
     const toastId = toast.loading(`Uploading ${file.name} to Neon DB...`);
     try {
-      const asset = await uploadMediaFileToDb(file, token);
+      const asset = await uploadMediaFileToDb(file);
       onChange(asset.url);
       if (onUploaded) onUploaded(asset);
       toast.success(`Stored "${asset.filename}" in Neon DB`, { id: toastId });

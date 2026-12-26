@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
-import { verifyAdminPassword } from './_lib/portfolioService.mjs';
+import { getAdminSessionFromEvent, getHeader } from './_lib/authService.mjs';
+import { extractRequestContext, logAdminActivity } from './_lib/activityService.mjs';
 import {
   deleteMediaAssetByKey,
   getMediaAssetByKey,
@@ -8,16 +9,15 @@ import {
   saveMediaAsset,
 } from './_lib/mediaService.mjs';
 
-const CORS_HEADERS = {
+const PUBLIC_CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-File-Name',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
 };
 
-const JSON_HEADERS = {
-  ...CORS_HEADERS,
+const PRIVATE_JSON_HEADERS = {
   'Content-Type': 'application/json',
-  'Cache-Control': 'no-cache',
+  'Cache-Control': 'no-store',
 };
 
 function extractAssetKey(event) {
@@ -32,18 +32,17 @@ function extractAssetKey(event) {
   return '';
 }
 
-function getHeader(headers, name) {
-  if (!headers) return '';
-  const target = name.toLowerCase();
-  for (const [k, v] of Object.entries(headers)) {
-    if (k.toLowerCase() === target) return v || '';
-  }
-  return '';
+function getSafeDisposition(mimeType, filename) {
+  const cleanName = String(filename || 'file').replace(/"/g, '');
+  const lowerMime = String(mimeType || '').toLowerCase();
+  // Force download for active/scriptable document types like HTML or SVG
+  const isUnsafeInline = lowerMime.includes('html') || lowerMime.includes('svg') || lowerMime.includes('javascript');
+  return `${isUnsafeInline ? 'attachment' : 'inline'}; filename="${cleanName}"`;
 }
 
 export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 204, headers: CORS_HEADERS, body: '' };
+    return { statusCode: 204, headers: PUBLIC_CORS_HEADERS, body: '' };
   }
 
   const databaseUrl = process.env.DATABASE_URL;
@@ -54,7 +53,7 @@ export async function handler(event) {
     if (!databaseUrl) {
       return {
         statusCode: 503,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ error: 'DATABASE_URL is not configured on the server.' }),
       };
     }
@@ -64,7 +63,7 @@ export async function handler(event) {
       if (!asset) {
         return {
           statusCode: 404,
-          headers: JSON_HEADERS,
+          headers: PRIVATE_JSON_HEADERS,
           body: JSON.stringify({ error: 'Media asset not found.' }),
         };
       }
@@ -73,9 +72,10 @@ export async function handler(event) {
         statusCode: 200,
         isBase64Encoded: true,
         headers: {
-          ...CORS_HEADERS,
+          ...PUBLIC_CORS_HEADERS,
           'Content-Type': asset.mimeType,
-          'Content-Disposition': `inline; filename="${asset.filename.replace(/"/g, '')}"`,
+          'Content-Disposition': getSafeDisposition(asset.mimeType, asset.filename),
+          'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'public, max-age=31536000, immutable',
           'X-Data-Source': 'neon-db',
         },
@@ -85,27 +85,35 @@ export async function handler(event) {
       console.error('Failed to serve media asset from Neon:', err);
       return {
         statusCode: 500,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ error: 'Failed to load media asset.' }),
       };
     }
   }
 
-  // All list / upload / delete operations require ADMIN_PASSWORD
-  const authHeader = getHeader(event.headers, 'authorization');
-  const authCheck = verifyAdminPassword(authHeader, process.env.ADMIN_PASSWORD);
-  if (!authCheck.ok) {
+  // All list / upload / delete operations require verified 2FA admin session
+  const context = extractRequestContext(event);
+  const sessionCheck = getAdminSessionFromEvent(event);
+  if (!sessionCheck.ok) {
+    if (sessionCheck.status !== 503) {
+      await logAdminActivity(databaseUrl, {
+        eventType: 'unauthorized_access',
+        status: 'blocked',
+        context,
+        details: { reason: sessionCheck.reason },
+      });
+    }
     return {
-      statusCode: authCheck.status,
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ error: authCheck.error }),
+      statusCode: sessionCheck.status,
+      headers: PRIVATE_JSON_HEADERS,
+      body: JSON.stringify({ error: sessionCheck.error }),
     };
   }
 
   if (!databaseUrl) {
     return {
       statusCode: 503,
-      headers: JSON_HEADERS,
+      headers: PRIVATE_JSON_HEADERS,
       body: JSON.stringify({ error: 'DATABASE_URL is not configured on the server.' }),
     };
   }
@@ -115,14 +123,14 @@ export async function handler(event) {
       const assets = await listMediaAssets(databaseUrl);
       return {
         statusCode: 200,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ assets }),
       };
     } catch (err) {
       console.error('Failed to list media assets:', err);
       return {
         statusCode: 500,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ error: 'Failed to list media assets.' }),
       };
     }
@@ -138,7 +146,7 @@ export async function handler(event) {
       if (buffer.length === 0) {
         return {
           statusCode: 400,
-          headers: JSON_HEADERS,
+          headers: PRIVATE_JSON_HEADERS,
           body: JSON.stringify({ error: 'Uploaded file is empty.' }),
         };
       }
@@ -146,7 +154,7 @@ export async function handler(event) {
       if (buffer.length > MAX_MEDIA_BYTES) {
         return {
           statusCode: 413,
-          headers: JSON_HEADERS,
+          headers: PRIVATE_JSON_HEADERS,
           body: JSON.stringify({
             error: 'File exceeds the 4.5 MB limit for database storage.',
           }),
@@ -167,16 +175,38 @@ export async function handler(event) {
         data: buffer,
       });
 
+      await logAdminActivity(databaseUrl, {
+        eventType: 'media_uploaded',
+        status: 'success',
+        context,
+        details: {
+          sessionId: sessionCheck.session.jti,
+          assetKey: asset.assetKey,
+          filename: asset.filename,
+          mimeType: asset.mimeType,
+          sizeBytes: asset.sizeBytes,
+        },
+      });
+
       return {
         statusCode: 201,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ ok: true, asset }),
       };
     } catch (err) {
       console.error('Failed to upload media asset:', err);
+      await logAdminActivity(databaseUrl, {
+        eventType: 'media_uploaded',
+        status: 'failure',
+        context,
+        details: {
+          sessionId: sessionCheck.session.jti,
+          error: err.message,
+        },
+      });
       return {
         statusCode: 500,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ error: err.message || 'Failed to upload file.' }),
       };
     }
@@ -186,7 +216,7 @@ export async function handler(event) {
     if (!assetKey) {
       return {
         statusCode: 400,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ error: 'Missing asset key to delete.' }),
       };
     }
@@ -196,20 +226,31 @@ export async function handler(event) {
       if (!deleted) {
         return {
           statusCode: 404,
-          headers: JSON_HEADERS,
+          headers: PRIVATE_JSON_HEADERS,
           body: JSON.stringify({ error: 'Media asset not found.' }),
         };
       }
+
+      await logAdminActivity(databaseUrl, {
+        eventType: 'media_deleted',
+        status: 'success',
+        context,
+        details: {
+          sessionId: sessionCheck.session.jti,
+          assetKey,
+        },
+      });
+
       return {
         statusCode: 200,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ ok: true }),
       };
     } catch (err) {
       console.error('Failed to delete media asset:', err);
       return {
         statusCode: 500,
-        headers: JSON_HEADERS,
+        headers: PRIVATE_JSON_HEADERS,
         body: JSON.stringify({ error: 'Failed to delete media asset.' }),
       };
     }
@@ -217,7 +258,7 @@ export async function handler(event) {
 
   return {
     statusCode: 405,
-    headers: JSON_HEADERS,
+    headers: PRIVATE_JSON_HEADERS,
     body: JSON.stringify({ error: 'Method not allowed' }),
   };
 }

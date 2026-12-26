@@ -50,7 +50,7 @@ async function optimizeLargeImageIfNeeded(file) {
   });
 }
 
-export async function uploadMediaFileToDb(file, token) {
+export async function uploadMediaFileToDb(file) {
   const preparedFile = await optimizeLargeImageIfNeeded(file);
 
   if (preparedFile.size > MAX_UPLOAD_BYTES) {
@@ -63,8 +63,8 @@ export async function uploadMediaFileToDb(file, token) {
     `/api/media?filename=${encodeURIComponent(preparedFile.name)}`,
     {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
-        Authorization: `Bearer ${token}`,
         'Content-Type': preparedFile.type || 'application/octet-stream',
       },
       body: preparedFile,
@@ -73,7 +73,9 @@ export async function uploadMediaFileToDb(file, token) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Upload failed with status ${res.status}`);
+    const err = new Error(data.error || `Upload failed with status ${res.status}`);
+    err.status = res.status;
+    throw err;
   }
   return data.asset;
 }

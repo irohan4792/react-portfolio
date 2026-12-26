@@ -1,32 +1,4 @@
-import crypto from 'node:crypto';
-import { neon, Pool } from '@neondatabase/serverless';
-
-/**
- * Constant-time admin password verification using SHA-256 digests.
- */
-export function verifyAdminPassword(authHeader, expectedPassword) {
-  if (!expectedPassword) {
-    return { ok: false, status: 503, error: 'ADMIN_PASSWORD is not configured on the server.' };
-  }
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return { ok: false, status: 401, error: 'Missing admin authorization token.' };
-  }
-
-  const provided = authHeader.slice('Bearer '.length).trim();
-  if (!provided) {
-    return { ok: false, status: 401, error: 'Invalid admin password.' };
-  }
-
-  const providedHash = crypto.createHash('sha256').update(provided).digest();
-  const expectedHash = crypto.createHash('sha256').update(expectedPassword).digest();
-
-  if (!crypto.timingSafeEqual(providedHash, expectedHash)) {
-    return { ok: false, status: 401, error: 'Invalid admin password.' };
-  }
-
-  return { ok: true };
-}
+import { createNeonPool, createNeonSql } from './neonClient.mjs';
 
 /**
  * Fetches all portfolio sections from Neon PostgreSQL and formats them
@@ -37,7 +9,7 @@ export async function fetchPortfolioFromDb(databaseUrl) {
     throw new Error('DATABASE_URL environment variable is not configured.');
   }
 
-  const sql = neon(databaseUrl);
+  const sql = createNeonSql(databaseUrl);
 
   const [
     profileRows,
@@ -412,7 +384,7 @@ export async function savePortfolioToDb(databaseUrl, payload) {
     throw new Error('DATABASE_URL environment variable is not configured.');
   }
 
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = createNeonPool(databaseUrl);
   try {
     const client = await pool.connect();
     try {

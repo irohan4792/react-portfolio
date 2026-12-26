@@ -5,8 +5,6 @@ import MediaDropzone from './MediaDropzone';
 import { uploadMediaFileToDb } from './mediaUpload';
 import './admin.css';
 
-const SESSION_KEY = 'portfolio_admin_token';
-
 const SECTIONS = [
   { id: 'profile', label: 'Profile & Settings' },
   { id: 'about', label: 'About Me' },
@@ -16,6 +14,7 @@ const SECTIONS = [
   { id: 'projects', label: 'Projects & YouTube' },
   { id: 'music', label: 'Piano Playlist' },
   { id: 'media', label: 'Media Storage' },
+  { id: 'activity', label: 'Activity & Security' },
 ];
 
 const SOCIAL_ICON_OPTIONS = [
@@ -52,12 +51,13 @@ function moveArrayItem(list, index, direction) {
 const AdminDashboard = () => {
   const { portfolio, isLiveData, setPortfolioData } = usePortfolio();
 
-  const [token, setToken] = useState(() =>
-    typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_KEY) || '' : ''
-  );
   const [passwordInput, setPasswordInput] = useState('');
+  const [totpInput, setTotpInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [authConfig, setAuthConfig] = useState({ configured: true, missingConfig: null });
+  const [sessionInfo, setSessionInfo] = useState(null);
   const [authError, setAuthError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
 
@@ -66,13 +66,13 @@ const AdminDashboard = () => {
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [mediaAssets, setMediaAssets] = useState([]);
+  const [activityData, setActivityData] = useState({ stats: null, logs: [] });
+  const [logCategory, setLogCategory] = useState('all');
+  const [isLoadingLogs, setIsLoadingLogs] = useState(false);
 
-  const loadMediaAssets = useCallback(async (authToken) => {
-    if (!authToken) return;
+  const loadMediaAssets = useCallback(async () => {
     try {
-      const res = await fetch('/api/media', {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
+      const res = await fetch('/api/media', { credentials: 'same-origin' });
       if (res.ok) {
         const data = await res.json();
         setMediaAssets(Array.isArray(data.assets) ? data.assets : []);
@@ -82,42 +82,73 @@ const AdminDashboard = () => {
     }
   }, []);
 
-  // If a session token exists on load, verify it and pull latest DB state
+  const loadActivityLogs = useCallback(async (category = 'all') => {
+    setIsLoadingLogs(true);
+    try {
+      const res = await fetch(
+        `/api/admin-logs?category=${encodeURIComponent(category)}&limit=100`,
+        { credentials: 'same-origin' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setActivityData({
+          stats: data.stats || null,
+          logs: Array.isArray(data.logs) ? data.logs : [],
+        });
+      }
+    } catch {
+      // Ignore transient log fetch failures
+    } finally {
+      setIsLoadingLogs(false);
+    }
+  }, []);
+
+  // Check existing HttpOnly session cookie on load
   useEffect(() => {
-    if (!token) return;
     let cancelled = false;
 
-    fetch('/api/portfolio', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    fetch('/api/auth', { credentials: 'same-origin' })
       .then(async (res) => {
-        if (!res.ok) {
-          throw new Error('Session expired');
+        const authState = await res.json().catch(() => ({}));
+        if (cancelled) return;
+
+        setAuthConfig({
+          configured: authState.configured !== false,
+          missingConfig: authState.missingConfig || null,
+        });
+
+        if (authState.rateLimited && authState.retryAfterSeconds) {
+          setAuthError(
+            `Too many failed attempts. Login locked for ~${Math.ceil(authState.retryAfterSeconds / 60)} minute(s).`
+          );
         }
-        const getRes = await fetch('/api/portfolio');
-        const fresh = getRes.ok ? await getRes.json() : null;
-        if (!cancelled) {
+
+        if (authState.authenticated) {
           setIsAuthenticated(true);
-          if (fresh?.profile) {
-            setDraft(cloneData(fresh));
-            setPortfolioData(fresh, true);
+          setSessionInfo(authState.session || null);
+          const getRes = await fetch('/api/portfolio');
+          if (!cancelled && getRes.ok) {
+            const fresh = await getRes.json();
+            if (fresh?.profile) {
+              setDraft(cloneData(fresh));
+              setPortfolioData(fresh, true);
+            }
           }
-          loadMediaAssets(token);
+          loadMediaAssets();
+          loadActivityLogs('all');
         }
       })
       .catch(() => {
-        if (!cancelled) {
-          window.sessionStorage.removeItem(SESSION_KEY);
-          setToken('');
-          setIsAuthenticated(false);
-        }
+        // Keep unauthenticated login form on transient errors
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingSession(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [token, setPortfolioData, loadMediaAssets]);
+  }, [setPortfolioData, loadMediaAssets, loadActivityLogs]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -125,11 +156,14 @@ const AdminDashboard = () => {
     setIsVerifying(true);
 
     try {
-      const res = await fetch('/api/portfolio', {
+      const res = await fetch('/api/auth', {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${passwordInput}`,
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: passwordInput,
+          totpCode: totpInput.trim(),
+        }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -137,11 +171,10 @@ const AdminDashboard = () => {
         return;
       }
 
-      const verifiedToken = passwordInput;
-      window.sessionStorage.setItem(SESSION_KEY, verifiedToken);
-      setToken(verifiedToken);
       setPasswordInput('');
+      setTotpInput('');
       setIsAuthenticated(true);
+      setSessionInfo(body.session || null);
 
       const getRes = await fetch('/api/portfolio');
       if (getRes.ok) {
@@ -150,8 +183,9 @@ const AdminDashboard = () => {
         setPortfolioData(fresh, true);
         setIsDirty(false);
       }
-      loadMediaAssets(verifiedToken);
-      toast.success('Unlocked Portfolio Studio');
+      loadMediaAssets();
+      loadActivityLogs(logCategory);
+      toast.success('2FA Verified — Unlocked Portfolio Studio');
     } catch {
       setAuthError('Network error while connecting to backend API.');
     } finally {
@@ -159,18 +193,30 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleMediaUploaded = useCallback((asset) => {
-    setMediaAssets((prev) => [
-      asset,
-      ...prev.filter((item) => item.assetKey !== asset.assetKey),
-    ]);
-  }, []);
+  const handleMediaUploaded = useCallback(
+    (asset) => {
+      setMediaAssets((prev) => [
+        asset,
+        ...prev.filter((item) => item.assetKey !== asset.assetKey),
+      ]);
+      loadActivityLogs(logCategory);
+    },
+    [loadActivityLogs, logCategory]
+  );
 
-  const handleLogout = () => {
-    window.sessionStorage.removeItem(SESSION_KEY);
-    setToken('');
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+    } catch {
+      // Ignore network failures during lock
+    }
     setIsAuthenticated(false);
+    setSessionInfo(null);
     setPasswordInput('');
+    setTotpInput('');
   };
 
   const updateDraft = (updater) => {
@@ -198,9 +244,9 @@ const AdminDashboard = () => {
     try {
       const res = await fetch('/api/portfolio', {
         method: 'PUT',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(draft),
       });
@@ -208,7 +254,8 @@ const AdminDashboard = () => {
       const result = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) {
-          handleLogout();
+          setIsAuthenticated(false);
+          setSessionInfo(null);
         }
         toast.error(result.error || 'Failed to save changes.', { id: loadingId });
         return;
@@ -219,6 +266,7 @@ const AdminDashboard = () => {
         setPortfolioData(result.data, true);
       }
       setIsDirty(false);
+      loadActivityLogs(logCategory);
       toast.success('Saved! Live portfolio updated.', { id: loadingId });
     } catch {
       toast.error('Network error while saving changes.', { id: loadingId });
@@ -227,16 +275,36 @@ const AdminDashboard = () => {
     }
   };
 
+  if (isCheckingSession) {
+    return (
+      <div className="admin-shell">
+        <div className="admin-login-wrap">
+          <div className="admin-login-card" style={{ textAlign: 'center' }}>
+            <span className="admin-login-badge">Portfolio Studio</span>
+            <h1>Checking Session...</h1>
+            <p style={{ marginBottom: 0 }}>Verifying encrypted 2FA session cookie.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="admin-shell">
         <div className="admin-login-wrap">
           <div className="admin-login-card">
-            <span className="admin-login-badge">Portfolio Studio</span>
+            <span className="admin-login-badge">2FA Protected · Portfolio Studio</span>
             <h1>Admin Sign In</h1>
             <p>
-              Enter your <code>ADMIN_PASSWORD</code> to edit your Neon database-driven portfolio.
+              Enter your <code>ADMIN_PASSWORD</code> and the 6-digit code from your authenticator app.
             </p>
+            {!authConfig.configured && (
+              <div className="admin-error-box">
+                Server missing <code>{authConfig.missingConfig || 'ADMIN_TOTP_SECRET'}</code>. Run{' '}
+                <code>npm run auth:setup-totp</code> and add it to <code>.env</code> and Netlify.
+              </div>
+            )}
             {authError && <div className="admin-error-box">{authError}</div>}
             <form onSubmit={handleLogin}>
               <div className="admin-field">
@@ -261,6 +329,22 @@ const AdminDashboard = () => {
                   </button>
                 </div>
               </div>
+              <div className="admin-field">
+                <label htmlFor="admin-totp">Authenticator Code (6-digit OTP)</label>
+                <input
+                  id="admin-totp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  className="admin-input admin-otp-input"
+                  value={totpInput}
+                  onChange={(e) => setTotpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  required
+                />
+              </div>
               <div style={{ display: 'flex', gap: '10px', marginTop: '18px' }}>
                 <button
                   type="submit"
@@ -268,7 +352,7 @@ const AdminDashboard = () => {
                   style={{ flex: 1 }}
                   disabled={isVerifying}
                 >
-                  {isVerifying ? 'Verifying...' : 'Unlock Studio'}
+                  {isVerifying ? 'Verifying...' : 'Verify & Unlock'}
                 </button>
                 <a href="/" className="admin-btn">
                   Back to Site
@@ -288,6 +372,9 @@ const AdminDashboard = () => {
           <h1>Portfolio Studio</h1>
           <span className={`admin-pill ${isLiveData ? 'admin-pill-live' : 'admin-pill-warn'}`}>
             {isLiveData ? 'Connected to Neon DB' : 'Using Fallback Data'}
+          </span>
+          <span className="admin-pill admin-pill-live" title={sessionInfo?.expiresAt || ''}>
+            2FA Cookie Active
           </span>
           {isDirty && <span className="admin-pill admin-pill-warn">Unsaved changes</span>}
         </div>
@@ -372,7 +459,6 @@ const AdminDashboard = () => {
                   label="Hero Background Image"
                   value={draft.profile.heroImage}
                   onChange={(url) => updateProfileField('heroImage', url)}
-                  token={token}
                   kind="image"
                   accept="image/*"
                   assets={mediaAssets}
@@ -435,7 +521,6 @@ const AdminDashboard = () => {
                   label="Contact Side Image"
                   value={draft.profile.contactImage}
                   onChange={(url) => updateProfileField('contactImage', url)}
-                  token={token}
                   kind="image"
                   accept="image/*"
                   assets={mediaAssets}
@@ -446,7 +531,6 @@ const AdminDashboard = () => {
                     label="Technical Resume (PDF)"
                     value={draft.profile.techResumeUrl}
                     onChange={(url) => updateProfileField('techResumeUrl', url)}
-                    token={token}
                     kind="pdf"
                     accept=".pdf,application/pdf"
                     assets={mediaAssets}
@@ -456,7 +540,6 @@ const AdminDashboard = () => {
                     label="Non-Technical Resume (PDF)"
                     value={draft.profile.uxResumeUrl}
                     onChange={(url) => updateProfileField('uxResumeUrl', url)}
-                    token={token}
                     kind="pdf"
                     accept=".pdf,application/pdf"
                     assets={mediaAssets}
@@ -509,7 +592,6 @@ const AdminDashboard = () => {
                   label="About Profile Photo"
                   value={draft.profile.aboutImage}
                   onChange={(url) => updateProfileField('aboutImage', url)}
-                  token={token}
                   kind="image"
                   accept="image/*"
                   assets={mediaAssets}
@@ -1092,7 +1174,6 @@ const AdminDashboard = () => {
                 subtitle="Deployed web apps and engineering projects."
                 items={draft.projects.featured}
                 category="project"
-                token={token}
                 assets={mediaAssets}
                 onUploaded={handleMediaUploaded}
                 onChange={(nextItems) =>
@@ -1108,7 +1189,6 @@ const AdminDashboard = () => {
                 subtitle="Piano covers and tutorials."
                 items={draft.projects.youtube}
                 category="youtube"
-                token={token}
                 assets={mediaAssets}
                 onUploaded={handleMediaUploaded}
                 onChange={(nextItems) =>
@@ -1239,7 +1319,6 @@ const AdminDashboard = () => {
                         ),
                       }));
                     }}
-                    token={token}
                     kind="audio"
                     accept="audio/*"
                     assets={mediaAssets}
@@ -1253,11 +1332,24 @@ const AdminDashboard = () => {
           {activeSection === 'media' && (
             <MediaLibraryCard
               assets={mediaAssets}
-              token={token}
               onUploaded={handleMediaUploaded}
-              onDeleted={(assetKey) =>
-                setMediaAssets((prev) => prev.filter((item) => item.assetKey !== assetKey))
-              }
+              onDeleted={(assetKey) => {
+                setMediaAssets((prev) => prev.filter((item) => item.assetKey !== assetKey));
+                loadActivityLogs(logCategory);
+              }}
+            />
+          )}
+
+          {activeSection === 'activity' && (
+            <ActivityLogsCard
+              data={activityData}
+              category={logCategory}
+              isLoading={isLoadingLogs}
+              onCategoryChange={(nextCat) => {
+                setLogCategory(nextCat);
+                loadActivityLogs(nextCat);
+              }}
+              onRefresh={() => loadActivityLogs(logCategory)}
             />
           )}
         </main>
@@ -1373,7 +1465,6 @@ function ProjectsEditorCard({
   subtitle,
   items,
   category,
-  token,
   assets,
   onUploaded,
   onChange,
@@ -1496,7 +1587,6 @@ function ProjectsEditorCard({
             onChange={(url) =>
               onChange(items.map((el, i) => (i === idx ? { ...el, imageUrl: url } : el)))
             }
-            token={token}
             kind="image"
             accept="image/*"
             assets={assets}
@@ -1520,7 +1610,7 @@ function ProjectsEditorCard({
   );
 }
 
-function MediaLibraryCard({ assets, token, onUploaded, onDeleted }) {
+function MediaLibraryCard({ assets, onUploaded, onDeleted }) {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -1542,7 +1632,7 @@ function MediaLibraryCard({ assets, token, onUploaded, onDeleted }) {
     for (const file of files) {
       const toastId = toast.loading(`Uploading ${file.name}...`);
       try {
-        const asset = await uploadMediaFileToDb(file, token);
+        const asset = await uploadMediaFileToDb(file);
         onUploaded(asset);
         toast.success(`Stored "${asset.filename}"`, { id: toastId });
       } catch (err) {
@@ -1558,7 +1648,7 @@ function MediaLibraryCard({ assets, token, onUploaded, onDeleted }) {
     try {
       const res = await fetch(`/api/media/${encodeURIComponent(asset.assetKey)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'same-origin',
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -1666,6 +1756,139 @@ function MediaLibraryCard({ assets, token, onUploaded, onDeleted }) {
                   </button>
                 </div>
               </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const LOG_FILTERS = [
+  { id: 'all', label: 'All Events' },
+  { id: 'security', label: 'Logins & Security' },
+  { id: 'portfolio', label: 'Portfolio Edits' },
+  { id: 'media', label: 'Media Storage' },
+];
+
+function summarizeUserAgent(ua) {
+  if (!ua || ua === 'unknown') return 'Unknown device';
+  const browser = ua.includes('Edg/')
+    ? 'Edge'
+    : ua.includes('Chrome/')
+      ? 'Chrome'
+      : ua.includes('Safari/') && !ua.includes('Chrome/')
+        ? 'Safari'
+        : ua.includes('Firefox/')
+          ? 'Firefox'
+          : 'Client';
+  const os = ua.includes('iPhone')
+    ? 'iPhone'
+    : ua.includes('iPad')
+      ? 'iPad'
+      : ua.includes('Macintosh')
+        ? 'macOS'
+        : ua.includes('Android')
+          ? 'Android'
+          : ua.includes('Windows')
+            ? 'Windows'
+            : 'Other';
+  return `${browser} · ${os}`;
+}
+
+function getStatusPillClass(status) {
+  if (status === 'success') return 'admin-pill-live';
+  if (status === 'blocked') return 'admin-pill-danger';
+  return 'admin-pill-warn';
+}
+
+function ActivityLogsCard({ data, category, isLoading, onCategoryChange, onRefresh }) {
+  const { stats, logs } = data;
+
+  return (
+    <div className="admin-card">
+      <div className="admin-card-header">
+        <div>
+          <h2>Activity &amp; Security Monitor</h2>
+          <p>
+            Audit trail stored in Neon DB (<code>admin_activity_logs</code>) for logins, failures, edits, and uploads.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="admin-btn admin-btn-sm"
+          disabled={isLoading}
+          onClick={onRefresh}
+        >
+          {isLoading ? 'Refreshing...' : 'Refresh Logs'}
+        </button>
+      </div>
+
+      {stats && (
+        <div className="admin-stats-grid">
+          <div className="admin-stat-box">
+            <div className="admin-stat-label">Total Logged Events</div>
+            <div className="admin-stat-value">{stats.totalEvents}</div>
+          </div>
+          <div className="admin-stat-box">
+            <div className="admin-stat-label">Logins (7d)</div>
+            <div className="admin-stat-value">{stats.logins7d}</div>
+          </div>
+          <div className="admin-stat-box">
+            <div className="admin-stat-label">Failed / Blocked (24h)</div>
+            <div className="admin-stat-value">{stats.failed24h}</div>
+          </div>
+          <div className="admin-stat-box">
+            <div className="admin-stat-label">Edits &amp; Media (30d)</div>
+            <div className="admin-stat-value">{stats.changes30d}</div>
+          </div>
+          <div className="admin-stat-box">
+            <div className="admin-stat-label">Active Lockouts</div>
+            <div className="admin-stat-value">{stats.activeLockouts}</div>
+          </div>
+        </div>
+      )}
+
+      <div className="admin-log-filters">
+        {LOG_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={`admin-btn admin-btn-sm ${category === f.id ? 'admin-btn-primary' : ''}`}
+            onClick={() => onCategoryChange(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {logs.length === 0 ? (
+        <p className="admin-hint">No activity logged for this filter yet.</p>
+      ) : (
+        <div className="admin-log-list">
+          {logs.map((entry) => (
+            <div className="admin-log-row" key={entry.id}>
+              <div className="admin-log-top">
+                <div className="admin-log-badges">
+                  <span className="admin-item-title">{entry.eventType}</span>
+                  <span className={`admin-pill ${getStatusPillClass(entry.status)}`}>
+                    {entry.status}
+                  </span>
+                </div>
+                <span className="admin-log-time">
+                  {new Date(entry.createdAt).toLocaleString()}
+                </span>
+              </div>
+              <div className="admin-log-meta">
+                <span>IP: {entry.ipAddress || 'unknown'}</span>
+                <span title={entry.userAgent || ''}>Device: {summarizeUserAgent(entry.userAgent)}</span>
+                <span>
+                  Request: {entry.method} {entry.path}
+                </span>
+              </div>
+              {entry.details && Object.keys(entry.details).length > 0 && (
+                <div className="admin-log-details">{JSON.stringify(entry.details)}</div>
+              )}
             </div>
           ))}
         </div>

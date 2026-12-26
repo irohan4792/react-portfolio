@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { neon } from '@neondatabase/serverless';
+import { createNeonSql } from './neonClient.mjs';
 
 export const MAX_MEDIA_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB (safe under Netlify 6 MB limit)
 
@@ -52,7 +52,7 @@ export async function saveMediaAsset(databaseUrl, { assetKey, filename, mimeType
   const safeMime = String(mimeType || 'application/octet-stream').split(';')[0].trim();
   const key = assetKey || createAssetKey(safeName);
 
-  const sql = neon(databaseUrl);
+  const sql = createNeonSql(databaseUrl);
   const rows = await sql`
     INSERT INTO media_assets (asset_key, filename, mime_type, size_bytes, data, created_at)
     VALUES (${key}, ${safeName}, ${safeMime}, ${buffer.length}, ${buffer}, NOW())
@@ -82,7 +82,7 @@ export async function getMediaAssetByKey(databaseUrl, assetKey) {
     throw new Error('DATABASE_URL environment variable is not configured.');
   }
 
-  const sql = neon(databaseUrl);
+  const sql = createNeonSql(databaseUrl);
   const rows = await sql`
     SELECT id, asset_key, filename, mime_type, size_bytes, data, created_at
     FROM media_assets
@@ -109,7 +109,7 @@ export async function listMediaAssets(databaseUrl) {
     throw new Error('DATABASE_URL environment variable is not configured.');
   }
 
-  const sql = neon(databaseUrl);
+  const sql = createNeonSql(databaseUrl);
   const rows = await sql`
     SELECT id, asset_key, filename, mime_type, size_bytes, created_at
     FROM media_assets
@@ -132,7 +132,7 @@ export async function deleteMediaAssetByKey(databaseUrl, assetKey) {
     throw new Error('DATABASE_URL environment variable is not configured.');
   }
 
-  const sql = neon(databaseUrl);
+  const sql = createNeonSql(databaseUrl);
   const rows = await sql`
     DELETE FROM media_assets
     WHERE asset_key = ${assetKey}
