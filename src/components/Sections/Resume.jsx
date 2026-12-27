@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { usePortfolio } from '../../context/usePortfolio';
 
 const ResumeItem = ({ title, company, icon, inverted = false }) => {
     return (
@@ -35,6 +36,9 @@ const ResumeHeading = ({ title }) => (
 );
 
 const Resume = () => {
+    const { portfolio } = usePortfolio();
+    const { education, experience } = portfolio.resumeItems;
+
     return (
         <div id="fh5co-resume" className="fh5co-bg-color">
             <div className="container">
@@ -47,46 +51,28 @@ const Resume = () => {
                     <div className="col-md-12 col-md-offset-0">
                         <ul className="timeline">
                             <ResumeHeading title="Education" />
-                            <ResumeItem
-                                inverted={true}
-                                icon="icon-graduation-cap"
-                                title="10th"
-                                company="Sir Padampat Singhania School - 2018"
-                            />
-                            <ResumeItem
-                                inverted={false}
-                                icon="icon-graduation-cap"
-                                title="12th or equivalent"
-                                company="St. Joseph's Convent School - 2020"
-                            />
-                            <ResumeItem
-                                inverted={true}
-                                icon="icon-graduation-cap"
-                                title="Vellore Institute of Technology, Bhopal"
-                                company="Bachelor's degree 2020 - 2024"
-                            />
+                            {education.map((item) => (
+                                <ResumeItem
+                                    key={item.id || `${item.title}-${item.organizationPeriod}`}
+                                    inverted={item.inverted}
+                                    icon={item.iconClass}
+                                    title={item.title}
+                                    company={item.organizationPeriod}
+                                />
+                            ))}
 
                             <br />
 
                             <ResumeHeading title="Roles and Skills" />
-                            <ResumeItem
-                                inverted={false}
-                                icon="icon-suitcase"
-                                title="UI/UX intern @ Appsynergies"
-                                company="Dec 2022 - June 2023"
-                            />
-                            <ResumeItem
-                                inverted={true}
-                                icon="icon-suitcase"
-                                title="Software Engineer at S&P Global"
-                                company="June 2024 - 2025"
-                            />
-                            <ResumeItem
-                                inverted={false}
-                                icon="icon-suitcase"
-                                title="Engineer 1 at S&P Global"
-                                company="Jan 2025 - Present"
-                            />
+                            {experience.map((item) => (
+                                <ResumeItem
+                                    key={item.id || `${item.title}-${item.organizationPeriod}`}
+                                    inverted={item.inverted}
+                                    icon={item.iconClass}
+                                    title={item.title}
+                                    company={item.organizationPeriod}
+                                />
+                            ))}
                         </ul>
                     </div>
                 </div>

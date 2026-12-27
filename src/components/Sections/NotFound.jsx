@@ -4,8 +4,9 @@ import { motion } from 'framer-motion';
 const NotFound = () => {
     return (
         <div style={{
-            height: '100vh',
-            width: '100vw',
+            minHeight: '100svh',
+            width: '100%',
+            padding: '24px 16px',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -40,7 +41,9 @@ const NotFound = () => {
                 style={{
                 position: 'relative',
                 zIndex: 1,
-                padding: '4rem 5rem',
+                width: '100%',
+                maxWidth: '520px',
+                padding: 'clamp(2rem, 6vw, 4rem) clamp(1.5rem, 6vw, 4rem)',
                 background: 'rgba(255, 255, 255, 0.03)',
                 backdropFilter: 'blur(16px)',
                 WebkitBackdropFilter: 'blur(16px)',
@@ -53,12 +56,12 @@ const NotFound = () => {
                     initial={{ scale: 0.8 }}
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 200, damping: 10 }}
-                    style={{ fontSize: '8rem', margin: 0, background: 'linear-gradient(to right, #ffd700, #ff8a00)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', lineHeight: 1 }}
+                    style={{ fontSize: 'clamp(4.5rem, 18vw, 8rem)', margin: 0, background: 'linear-gradient(to right, #ffd700, #ff8a00)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', lineHeight: 1 }}
                 >
                     404
                 </motion.h1>
-                <h2 style={{ fontSize: '2rem', marginBottom: '1.5rem', fontWeight: 300, letterSpacing: '2px' }}>Page Not Found</h2>
-                <p style={{ maxWidth: '400px', margin: '0 auto 3rem auto', color: '#b0b0b0', lineHeight: 1.6 }}>
+                <h2 style={{ fontSize: 'clamp(1.35rem, 4vw, 2rem)', marginBottom: '1.25rem', fontWeight: 300, letterSpacing: '2px' }}>Page Not Found</h2>
+                <p style={{ maxWidth: '400px', margin: '0 auto 2.25rem auto', color: '#b0b0b0', lineHeight: 1.6 }}>
                     Oops! The page you are looking for has vanished into the digital void. Let's get you back home.
                 </p>
                 <a href="/" style={{

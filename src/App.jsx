@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { Toaster } from 'react-hot-toast'
 import Loader from './components/Features/Loader'
 import MusicPlayer from './components/Features/MusicPlayer'
@@ -14,17 +14,38 @@ import SpotifyPlayer from './components/Features/SpotifyPlayer'
 import NotFound from './components/Sections/NotFound'
 
 import GoToTop from './components/Features/GoToTop'
+import { PortfolioProvider } from './context/PortfolioContext'
+
+const AdminDashboard = lazy(() => import('./components/Admin/AdminDashboard'))
 
 function App() {
   const isBrowser = typeof window !== 'undefined';
-  const path = isBrowser ? window.location.pathname : '/';
+  const rawPath = isBrowser ? window.location.pathname : '/';
+  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+
+  if (path === '/admin') {
+    return (
+      <PortfolioProvider>
+        <Toaster position="bottom-center" toastOptions={{ style: { background: '#333', color: '#fff' } }} />
+        <Suspense
+          fallback={
+            <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0b0e14', color: '#fff' }}>
+              Loading Portfolio Studio...
+            </div>
+          }
+        >
+          <AdminDashboard />
+        </Suspense>
+      </PortfolioProvider>
+    );
+  }
 
   if (path !== '/') {
     return <NotFound />;
   }
 
   return (
-    <>
+    <PortfolioProvider>
       <Toaster position="bottom-center" toastOptions={{ style: { background: '#333', color: '#fff' } }} />
       <Loader />
       <MusicPlayer />
@@ -40,7 +61,7 @@ function App() {
         <Contact />
         <Footer />
       </div>
-    </>
+    </PortfolioProvider>
   )
 }
 
